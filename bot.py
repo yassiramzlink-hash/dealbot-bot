@@ -21,11 +21,17 @@ async def register_user(user):
     """تسجيل المستخدم تلقائياً في Supabase."""
     try:
         async with aiohttp.ClientSession() as session:
-            await session.get(f"{BACKEND_URL}/user/register", params={
+            r = await session.get(f"{BACKEND_URL}/user/register", params={
                 "telegram_id": user.id,
                 "first_name": user.first_name or "",
                 "username": user.username or "",
             }, timeout=aiohttp.ClientTimeout(total=5))
+            data = await r.json()
+            # إذا كان مستخدماً جديداً أرسل رسالة ترحيب
+            if data.get("success") and isinstance(data.get("user"), list):
+                await session.get(f"{BACKEND_URL}/welcome/{user.id}",
+                    params={"first_name": user.first_name or "there"},
+                    timeout=aiohttp.ClientTimeout(total=5))
     except Exception as e:
         logger.warning(f"Register failed: {e}")
 
