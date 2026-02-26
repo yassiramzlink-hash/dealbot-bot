@@ -17,8 +17,37 @@ BOT_TOKEN   = os.getenv("TELEGRAM_BOT_TOKEN", "")
 WEBAPP_URL  = os.getenv("WEBAPP_URL", "")
 BACKEND_URL = os.getenv("BACKEND_URL", "https://web-production-8d6c4.up.railway.app")
 
+async def register_user(user):
+    """تسجيل المستخدم تلقائياً في Supabase."""
+    try:
+        async with aiohttp.ClientSession() as session:
+            await session.get(f"{BACKEND_URL}/user/register", params={
+                "telegram_id": user.id,
+                "first_name": user.first_name or "",
+                "username": user.username or "",
+            }, timeout=aiohttp.ClientTimeout(total=5))
+    except Exception as e:
+        logger.warning(f"Register failed: {e}")
+
+
+async def save_search_history(telegram_id: int, query: str, results_count: int):
+    """حفظ البحث في Supabase."""
+    try:
+        async with aiohttp.ClientSession() as session:
+            await session.get(f"{BACKEND_URL}/user/register", params={"telegram_id": telegram_id})
+            # حفظ البحث عبر الباكند
+            await session.post(f"{BACKEND_URL}/search/save", json={
+                "telegram_id": telegram_id,
+                "query": query,
+                "results_count": results_count,
+            }, timeout=aiohttp.ClientTimeout(total=5))
+    except Exception as e:
+        logger.warning(f"Save search failed: {e}")
+
+
 async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
     user = update.effective_user
+    await register_user(user)  # ← تسجيل تلقائي
     first_name = user.first_name if user.first_name else "there"
     welcome_text = (
         f"👋 Hey {first_name}! Welcome to **DealHunter AI** 🛍️\n\n"
@@ -47,6 +76,8 @@ async def deals_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
         )
 
 async def search_deals(update: Update, context: ContextTypes.DEFAULT_TYPE, query: str):
+    user = update.effective_user
+    await register_user(user)  # ← تسجيل تلقائي عند أي بحث
     msg = await update.message.reply_text(f"🔍 Searching for **{query}** deals...")
     try:
         async with aiohttp.ClientSession() as session:
@@ -57,6 +88,8 @@ async def search_deals(update: Update, context: ContextTypes.DEFAULT_TYPE, query
                     if not deals:
                         await msg.edit_text(f"😕 No deals found for '{query}'.")
                         return
+                    # حفظ البحث في Supabase
+                    await save_search_history(user.id, query, len(deals))
                     result_text = f"🎯 **Top deals for '{query}':**\n\n"
                     keyboard = []
                     for i, deal in enumerate(deals[:5], 1):
